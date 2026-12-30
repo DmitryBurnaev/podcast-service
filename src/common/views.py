@@ -279,7 +279,7 @@ class BaseWSEndpoint(WebSocketEndpoint):
     request_schema: ClassVar[Type[Schema]] = WSRequestAuthSchema
     user: User
     request: WSRequest
-    background_task: asyncio.Task
+    background_task: asyncio.Task | None = None
 
     async def dispatch(self) -> None:
         # pylint: disable=attribute-defined-outside-init
@@ -290,6 +290,7 @@ class BaseWSEndpoint(WebSocketEndpoint):
         await websocket.accept()
 
     async def on_receive(self, websocket: WebSocket, data: Any) -> None:
+        self._cancel_background_task()  # new request replaces the previous one
         cleaned_data = self._validate(data)
         self.request = WSRequest(headers=cleaned_data["headers"], data=cleaned_data)
         self.user = await self._auth()
@@ -301,14 +302,18 @@ class BaseWSEndpoint(WebSocketEndpoint):
         )
 
     async def on_disconnect(self, websocket: WebSocket, close_code: int) -> None:
-        if self.background_task:
-            self.background_task.cancel()
-            logger.info("Background task '_background_handler' was canceled")
-
+        self._cancel_background_task()
         logger.info("WS connection was closed")
 
     async def _background_handler(self, websocket: WebSocket):
         raise NotImplementedError
+
+    def _cancel_background_task(self) -> None:
+        if self.background_task:
+            self.background_task.cancel()
+            # one more cancel() would interrupt the task while it is closing its DB session
+            self.background_task = None
+            logger.info("Background task '_background_handler' was canceled")
 
     def _validate(self, data: str) -> dict:
         try:

@@ -1,13 +1,15 @@
 import asyncio
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.testclient import WebSocketDenialResponse
 
 from core import settings
 from modules.auth.models import UserSession, User
 from modules.podcast.models import Podcast, Episode
 from common.enums import EpisodeStatus
+from common.utils import create_task
 from tests.api.test_base import BaseTestWSAPI
 from tests.helpers import (
     create_user,
@@ -69,6 +71,55 @@ class TestProgressAPIView(BaseTestWSAPI):
     ):
         response = self._ws_request(client, user_session)
         assert response == {"progressItems": []}
+
+    async def test_new_request__cancel_previous_task(
+        self,
+        client: PodcastTestClient,
+        user_session: UserSession,
+        mocked_redis: MockRedisClient,
+    ):
+        tasks = []
+
+        def _create_task(*args, **kwargs):
+            tasks.append(create_task(*args, **kwargs))
+            return tasks[-1]
+
+        data = {"headers": self._get_headers(user_session)}
+        with (
+            patch("common.views.create_task", _create_task),
+            client.websocket_connect(self.url) as websocket,
+        ):
+            for _ in range(3):
+                websocket.send_json(data)
+                assert websocket.receive_json() == {"progressItems": []}
+
+            assert [task.cancelled() for task in tasks] == [True, True, False]
+
+        assert tasks[-1].cancelling()
+
+    async def test_rejected_request__cancel_previous_task_once(
+        self, client: PodcastTestClient, user_session: UserSession
+    ):
+        task = Mock()
+
+        def _create_task(coroutine, **_):
+            coroutine.close()
+            return task
+
+        with (
+            patch("common.views.create_task", _create_task),
+            client.websocket_connect(self.url) as websocket,
+            pytest.raises(WebSocketDenialResponse),
+        ):
+            websocket.send_json({"headers": self._get_headers(user_session)})
+            websocket.send_json({"headers": {"Authorization": "Bearer invalid"}})
+            websocket.receive_json()
+
+        task.cancel.assert_called_once()
+
+    async def test_disconnect_without_request__ok(self, client: PodcastTestClient):
+        with client.websocket_connect(self.url):
+            pass
 
     async def test_filter_by_status__ok(
         self,

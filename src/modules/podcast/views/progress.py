@@ -62,10 +62,6 @@ class ProgressWS(BaseWSEndpoint):
                         await self._send_error(websocket, "Couldn't retrieve progress message")
                         break
 
-                if self.background_task.cancelled():
-                    logger.debug("Background task was cancelled!")
-                    break
-
         async with pubsub as psub_channel:
             await psub_channel.subscribe(settings.REDIS_PROGRESS_PUBSUB_CH)
             await reader(psub_channel)  # wait for reader to complete
