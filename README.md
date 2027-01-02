@@ -1,9 +1,14 @@
+
 # Podcasts Service
 Backend Service which can be used for creation a custom podcasts (sets of episodes) based on fetched public media resources.<br/>
 This project provides a backend (API service) and is positioned as an updated version of [podcast application](https://github.com/DmitryBurnaev/podcast).
 
 ![GitHub Pipenv locked Python version](https://img.shields.io/github/pipenv/locked/python-version/DmitryBurnaev/podcast-service)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+
+## Archived repository
+
+This repository is archived and no longer maintained. New features are being developed in `podcast-app`.
 
 ## Content
 + [Project Description](#project-description)
